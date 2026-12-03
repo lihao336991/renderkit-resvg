@@ -14,7 +14,33 @@ type Close = unsafe extern "C" fn(Handle);
 #[link(name = "dl")]
 extern "C" {
     fn dlopen(filename: *const c_char, flags: c_int) -> Handle;
+    fn dlclose(handle: Handle) -> c_int;
     fn dlsym(handle: Handle, symbol: *const c_char) -> Handle;
+}
+
+unsafe fn symbol<T: Copy>(library: Handle, name: &CStr) -> Option<T> {
+    let address = dlsym(library, name.as_ptr());
+    if address.is_null() {
+        return None;
+    }
+    Some(std::mem::transmute_copy(&address))
+}
+
+fn supports_font_locale() -> bool {
+    const RTLD_LAZY: c_int = 1;
+    // AFont_getLocale can return an invalid pointer on Android 10 (b/139201432).
+    // Resolve the API-level function at runtime so Android 26–28 can still load the library.
+    unsafe {
+        let libc = dlopen(c"libc.so".as_ptr(), RTLD_LAZY);
+        if libc.is_null() {
+            return false;
+        }
+        let get_api_level: Option<unsafe extern "C" fn() -> c_int> =
+            symbol(libc, c"android_get_device_api_level");
+        let supported = get_api_level.is_some_and(|get_api_level| get_api_level() >= 30);
+        dlclose(libc);
+        supported
+    }
 }
 
 struct SystemFont {
@@ -56,13 +82,6 @@ fn enumerate_fonts() -> Option<Vec<SystemFont>> {
     if library.is_null() {
         return None;
     }
-    unsafe fn symbol<T: Copy>(library: Handle, name: &CStr) -> Option<T> {
-        let address = dlsym(library, name.as_ptr());
-        if address.is_null() {
-            return None;
-        }
-        Some(std::mem::transmute_copy(&address))
-    }
     unsafe {
         let open: unsafe extern "C" fn() -> Handle = symbol(library, c"ASystemFontIterator_open")?;
         let next: unsafe extern "C" fn(Handle) -> Handle =
@@ -71,8 +90,12 @@ fn enumerate_fonts() -> Option<Vec<SystemFont>> {
         let font_close: Close = symbol(library, c"AFont_close")?;
         let path: unsafe extern "C" fn(Handle) -> *const c_char =
             symbol(library, c"AFont_getFontFilePath")?;
-        let locale: unsafe extern "C" fn(Handle) -> *const c_char =
-            symbol(library, c"AFont_getLocale")?;
+        let locale: Option<unsafe extern "C" fn(Handle) -> *const c_char> =
+            if supports_font_locale() {
+                Some(symbol(library, c"AFont_getLocale")?)
+            } else {
+                None
+            };
         let index: unsafe extern "C" fn(Handle) -> usize =
             symbol(library, c"AFont_getCollectionIndex")?;
         let weight: unsafe extern "C" fn(Handle) -> u16 = symbol(library, c"AFont_getWeight")?;
@@ -90,7 +113,10 @@ fn enumerate_fonts() -> Option<Vec<SystemFont>> {
             let filename = path(font);
             if !filename.is_null() && weight(font) == 400 && !italic(font) {
                 if let Ok(index) = u32::try_from(index(font)) {
-                    let lang = locale(font);
+                    let lang = match locale {
+                        Some(locale) => locale(font),
+                        None => std::ptr::null(),
+                    };
                     let languages = if lang.is_null() {
                         String::new()
                     } else {
