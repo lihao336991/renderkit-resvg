@@ -26,13 +26,12 @@ current source directly, link Core Text and Core Foundation.
 ## Android
 
 ```kotlin
-implementation("io.github.lihao336991:renderkit-resvg-android:0.2.1")
+implementation("io.github.lihao336991:renderkit-resvg-android:0.2.3")
 ```
 
-The published 0.2.1 AAR includes arm64-v8a and x86_64 JNI libraries.
-Android builds from this source also include armeabi-v7a. Each AAR includes a
-Java binding, the wrapper licenses, and Rust and Android NDK notices. The
-shared objects are built from source during release.
+The 0.2.3 AAR includes armeabi-v7a, arm64-v8a, and x86_64 JNI libraries.
+Each AAR includes a Java binding, the wrapper licenses, and Rust and Android
+NDK notices. The shared objects are built from source during release.
 
 ## Font fallback limitations
 
