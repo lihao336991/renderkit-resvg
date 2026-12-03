@@ -1,5 +1,10 @@
 # Changelog
 
+## Android 0.2.3 - 2026-12-03
+
+- Fix a crash when SVG text needs a system fallback font on Android 10. Skip
+  the unsafe font locale lookup on API 29 while preserving font fallback.
+
 ## iOS 0.1.1 / Android 0.2.1
 
 - Resolve missing glyphs from eligible system fonts through the existing C and
